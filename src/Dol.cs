@@ -1,4 +1,4 @@
-﻿// The program of the game (main.dol) and the memory patches put into it.
+// The program of the game (main.dol) and the memory patches put into it.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,7 +18,9 @@ public class Dol {
 
     byte[] d; readonly List<Sec> secs = new List<Sec>(); readonly List<Seg> extra = new List<Seg>(); readonly List<Late> late = new List<Late>();
     readonly List<Note> notes; readonly uint bss, bssEnd, entry;
+    readonly HashSet<uint> written = new HashSet<uint>();     // words the patch has touched
     public int Done, Skipped;
+    public uint DetourAt { get; private set; }
     public bool UsesStub { get; private set; }
     public int NewSections { get; private set; }
     public uint StubAt { get; private set; }
@@ -71,6 +73,7 @@ public class Dol {
         v.CopyTo(n, (int)(at - a)); extra.Add(new Seg { At = a, Data = n });
     }
     void Write(uint at, byte[] v) {
+        for (uint w = at & ~3u; w < at + v.Length; w += 4) written.Add(w);
         int i = 0;
         while (i < v.Length) {
             uint a = at + (uint)i; int left = v.Length - i;
@@ -130,8 +133,39 @@ public class Dol {
         Skip(Level.Warn, "Die Stelle für den Ocarina-Patch kommt im Spiel nicht vor: " + Short(value), "The place for the Ocarina patch is not in the game: " + Short(value));
     }
 
+    // Dolphin (cheats off) ends the emulation as soon as the instruction at exactly 0x80001800 is run: there it expects the way back
+    // to the Homebrew Channel. Its own Riivolution support lifts that, a finished image cannot. Many patches put their loader there.
+    // So everything in the patch that leads to 0x80001800 goes to a copy of the first instruction, followed by a jump to 0x80001804.
+    const uint HomebrewStub = 0x80001800;
+    void Detour() {
+        var home = late.LastOrDefault(l => l.At <= HomebrewStub && HomebrewStub + 4 <= l.At + l.Value.Length && l.Cond.Length == 0); if (home == null) return;
+        uint first = Word(home.Value, (int)(HomebrewStub - home.At)), op = first >> 26; if (first == 0 || op == 16) return;
+        var refs = new List<Action<uint>>();
+        foreach (var s in secs) for (uint a = (s.At + 3) & ~3u; a + 4 <= s.At + s.Len; a += 4) if (written.Contains(a)) Ref(refs, d, (int)(s.Off + (a - s.At)), a);
+        foreach (var x in extra) for (uint a = (x.At + 3) & ~3u; a + 4 <= x.End; a += 4) Ref(refs, x.Data, (int)(a - x.At), a);
+        foreach (var l in late) for (uint a = (l.At + 3) & ~3u; a + 4 <= l.At + l.Value.Length; a += 4) Ref(refs, l.Value, (int)(a - l.At), a);
+        if (refs.Count == 0) return;
+        // room: the zeros that fill up the end of a code section, otherwise the end of the area for loaders
+        uint at = 0;
+        foreach (var s in secs.Where(s => s.Slot < 7 && s.Len >= 64 && s.At % 4 == 0 && s.Len % 4 == 0).OrderByDescending(s => s.Len))
+            if (at == 0 && Enumerable.Range(1, 12).All(i => d[s.Off + s.Len - i] == 0)) at = s.At + s.Len - 8;
+        if (at == 0) { at = 0x80002FF8; if (late.Any(l => Meet(at, at + 8, l.At, l.At + (uint)l.Value.Length))) return; }
+        if (op == 18 && (first & 2) == 0) first = Jump(at, Target(first, HomebrewStub), first & 1);
+        var b = new byte[8]; Put(b, 0, first); Put(b, 4, Jump(at + 4, HomebrewStub + 4, 0)); Write(at, b);
+        foreach (var r in refs) r(at); DetourAt = at;
+    }
+    static uint Word(byte[] b, int i) { return (uint)(b[i] << 24 | b[i + 1] << 16 | b[i + 2] << 8 | b[i + 3]); }
+    static uint Jump(uint from, uint to, uint link) { return unchecked(to - from) & 0x03FFFFFC | 0x48000000 | link; }
+    static uint Target(uint jump, uint at) { return unchecked(at + (uint)((int)(jump << 6) >> 6 & ~3)); }
+    static void Ref(List<Action<uint>> refs, byte[] b, int i, uint at) {
+        uint w = Word(b, i);
+        if (w == HomebrewStub) refs.Add(to => Put(b, i, to));
+        else if (w >> 26 == 18 && (w & 2) == 0 && Target(w, at) == HomebrewStub) refs.Add(to => Put(b, i, Jump(at, to, w & 1)));
+    }
+
     // the finished file. forceStub/inBss: for tests
     public byte[] Build(bool forceStub, bool inBss) {
+        Detour();
         if (forceStub) { foreach (var x in extra.OrderBy(x => x.At)) late.Insert(0, new Late { At = x.At, Value = x.Data, Cond = new byte[0] }); extra.Clear(); }
         var free = Enumerable.Range(0, 18).Where(i => secs.All(s => s.Slot != i)).ToList();
         // the loader of the game reads sections in lines of 32 bytes

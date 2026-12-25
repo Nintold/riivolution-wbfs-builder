@@ -1,4 +1,4 @@
-﻿Riivolution WBFS Builder 1.0.0
+﻿Riivolution WBFS Builder 1.0.1
 ==============================
 Baut einen Riivolution-Patch fest in dein eigenes Wii-Spiel ein. Heraus kommt
 eine neue WBFS-Datei (oder ISO), z. B. für USB Loader GX oder Dolphin. Eine

@@ -33,7 +33,12 @@ If files are missing or a change cannot be built in, the program tells you befor
 
 ## Tested so far
 
-Only with Mario Strikers Charged Football (Europe) and test patches, compared with Dolphin's own Riivolution support. **Not tested yet: other games, a real Wii.** Reports are welcome, please name game ID, patch and the text in the lower part of the window.
+In Dolphin, compared with its own Riivolution support:
+
+- Mario Strikers Charged Football (Europe) with Strikers Chargedup
+- New Super Mario Bros. Wii (Europe) with Newer Super Mario Bros. Wii 1.30: start, title screen and demo levels
+
+**Not tested yet: a real Wii.** Reports are welcome, please name game ID, patch and the text in the lower part of the window.
 
 ## Command line
 

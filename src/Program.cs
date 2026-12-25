@@ -1,4 +1,4 @@
-﻿// The window, and the same thing for the command line.
+// The window, and the same thing for the command line.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -14,8 +14,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Riivolution WBFS Builder")]
 [assembly: AssemblyProduct("Riivolution WBFS Builder")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2")]
 
 namespace RiivBuilder {
@@ -46,7 +46,7 @@ public class MainForm : Form {
     }
 
     public MainForm(string[] start) {
-        AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96, 96); Font = SystemFonts.MessageBoxFont; Text = "Riivolution WBFS Builder 1.0.0"; ClientSize = new Size(740, 740); MinimumSize = new Size(620, 660); StartPosition = FormStartPosition.CenterScreen; AllowDrop = true;
+        AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96, 96); Font = SystemFonts.MessageBoxFont; Text = "Riivolution WBFS Builder 1.0.1"; ClientSize = new Size(740, 740); MinimumSize = new Size(620, 660); StartPosition = FormStartPosition.CenterScreen; AllowDrop = true;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) }; top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); Controls.Add(top);
 
@@ -235,7 +235,7 @@ Exit code: 0 done, 1 error, 2 warnings (use -force)";
                 int v = o.Choices.FindIndex(q => q.Name.Equals(c, StringComparison.OrdinalIgnoreCase)) + 1; if (v == 0 && (!int.TryParse(c, out v) || v < 0 || v > o.Choices.Count)) throw new UserError(L.T("Diese Auswahl gibt es nicht: ", "There is no such choice: ") + s); o.Selected = v;
             }
             foreach (var o in j.Mod.Options) say("  " + o.Section + " / " + o.Name + ": " + string.Join(" | ", new[] { L.T("aus", "off") }.Concat(o.Choices.Select(c => c.Name)).Select((c, n) => n == o.Selected ? "[" + c + "]" : c)));
-            var p = k.MakePlan(j); say(Summary(p)); foreach (var n in p.Notes) say(Mark(n)); if (p.Stub) say("start code at 0x" + p.StubAt.ToString("X8"));
+            var p = k.MakePlan(j); say(Summary(p)); foreach (var n in p.Notes) say(Mark(n)); if (p.Stub) say("start code at 0x" + p.StubAt.ToString("X8")); if (p.DetourAt != 0) say("detour for 0x80001800 at 0x" + p.DetourAt.ToString("X8"));
             if (list) return p.HasWarn ? 2 : 0; if (p.HasWarn && !force) { say(L.T("Nicht gebaut. Mit -force trotzdem bauen.", "Not built. Use -force to build anyway.")); return 2; }
             if (j.Out == null) j.Out = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(j.Game)), Baker.Clean(j.Mod.Options.Count > 0 ? j.Mod.Options[0].Name : info.Title + " Mod") + " [" + (j.NewId != "" ? j.NewId : info.Id) + "].wbfs");
             say(Done(k.Build(j, p))); return 0;

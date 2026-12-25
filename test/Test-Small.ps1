@@ -35,6 +35,7 @@ Put 'sd\riivolution\test.xml' @"
     <section name="S & T">
       <option id="files" name="Files" default="1"><choice name="On"><patch id="files"/></choice><choice name="Tree"><patch id="tree"/></choice><choice name="Bad"><patch id="bad"/><patch id="nowhere"/></choice><choice name="NoWay"><patch id="noway"/></choice></option>
       <option id="par" name="Par"><param name="n" value="2"/><choice name="On"><patch id="par"/></choice><choice name="Three"><param name="n" value="3"/><patch id="par"/></choice></option>
+      <option id="boot" name="Boot"><choice name="On"><patch id="boot"/></choice></option>
       <option id="mem" name="Mem"><choice name="On"><patch id="mem"/></choice></option>
     </section>
     <macro id="par" name="ParMacro"><param name="n" value="3"/></macro>
@@ -53,6 +54,7 @@ Put 'sd\riivolution\test.xml' @"
   <patch id="par"><file disc="/{`$__gameid}{`$__region}/reg.bin" external="p-{`$__region}-{`$n}.bin"/></patch>
   <patch id="bad"><file disc="/a/one.bin" external="missing.bin"/><file disc="/none.bin" external="patch.bin"/><folder disc="/" external="nodir"/><file disc="/b/three.bin" external="patch.bin"/><shift source="/a" destination="/b"/></patch>
   <patch id="noway"><file disc="/a/one.bin" external="../../secret.bin"/><file disc="/../../../evil.bin" external="patch.bin" create="true"/><file disc="/b/x:y.bin" external="patch.bin" create="true"/><file disc="/a/one.bin" external="patch.bin"/></patch>
+  <patch id="boot"><memory offset="0x80001800" value="9421FFF07C0802A64E800020"/><memory offset="0x80004000" value="80001800"/><memory offset="0x80004004" value="4BFFD7FD"/></patch>
   <patch id="mem">
     <memory offset="0x80004000" value="11223344"/>
     <memory offset="0x80007400" value="55" original="FF"/>
@@ -89,7 +91,14 @@ if ($Part -in 0, 3) {
 Tool @('-game', $g, '-patch', $x, '-out', "$Work\5.wbfs", '-option', 'Files=Bad'); $script:text; Ok 'gaps stop the build' ($code -eq 2 -and -not (Test-Path '5.wbfs') -and $text -match 'missing.bin' -and $text -match 'none.bin' -and $text -match 'nodir' -and $text -match '<shift>' -and $text -match 'nowhere')
 Tool @('-game', $g, '-patch', $x, '-out', "$Work\5.wbfs", '-option', 'Files=Bad', '-force'); Ok 'force builds' ($code -eq 0 -and (Test-Path '5.wbfs'))
 Tool @('-game', $g, '-patch', $x, '-out', "$Work\6.wbfs", '-option', 'Files=NoWay', '-force'); Unpack '6.wbfs' 'o6'; Ok 'no way out of the folders' ((Bytes 'o6\DATA\files\a\one.bin').Length -eq 8 -and -not (Get-ChildItem $Work -Recurse -Filter '*evil*') -and $text -match 'secret.bin' -and $text -match 'not allowed')
-Tool @('-game', $g, '-patch', $x, '-out', "$Work\7.wbfs", '-option', 'Files=0', '-option', 'Mem=On'); $script:text; Ok 'memory: built with start code' ($code -eq 0 -and $text -match '4 memory patches' -and $text -match 'start code')
+Tool @('-game', $g, '-patch', $x, '-out', "$Work\7.wbfs", '-option', 'Files=0', '-option', 'Mem=On'); $script:text; Ok 'memory: built with start code' ($code -eq 0 -and $text -match '4 memory patches' -and $text -match 'start code' -and $text -notmatch 'detour')
+Tool @('-game', $g, '-patch', $x, '-out', "$Work\a.wbfs", '-option', 'Files=0', '-option', 'Boot=On'); Ok 'loader at 80001800: detour' ($code -eq 0 -and $text -match 'detour for 0x80001800 at 0x([0-9A-F]{8})')
+if ($matches) {
+  $at = [Convert]::ToInt64($matches[1], 16); Unpack 'a.wbfs' 'oa'; $b = Bytes 'oa\DATA\sys\main.dol'; function W32([int]$i) { [int64]$b[$i] * 16777216 + $b[$i + 1] * 65536 + $b[$i + 2] * 256 + $b[$i + 3] }
+  function AtMem([int64]$a) { for ($i = 0; $i -lt 18; $i++) { $m = W32 (0x48 + 4 * $i); if ($a -ge $m -and $a -lt $m + (W32 (0x90 + 4 * $i))) { return W32 ((W32 (4 * $i)) + $a - $m) } } }
+  Ok 'detour: pointer and jump lead there' ((AtMem 0x80004000L) -eq $at -and (AtMem 0x80004004L) -eq (0x48000001L + $at - 0x80004004L))
+  Ok 'detour: first instruction, then on' ((AtMem $at) -eq 0x9421FFF0L -and (AtMem ($at + 4)) -eq (0x48000000L + ((0x80001804L - $at - 4) -band 0x03FFFFFCL)))
+}
 }
 if ($Part -in 0, 2) {
 Tool @('-game', $g, '-patch', $x, '-out', "$Work\8.iso", '-option', 'Files=Tree'); Ok 'iso' ($code -eq 0 -and (Test-Path '8.iso')); Tool @('-game', "$Work\8.iso", '-patch', $x, '-out', "$Work\9.wbfs", '-option', 'Files=0', '-option', 'Par=On'); Unpack '9.wbfs' 'o9'; Ok 'iso as the game, patch on top of a patch' ($code -eq 0 -and (Bytes 'o9\DATA\files\neu\tief\new.bin')[0] -eq 15)

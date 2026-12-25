@@ -1,4 +1,4 @@
-﻿// The way from the game and the mod to the new file: look at the game, plan every change, build.
+// The way from the game and the mod to the new file: look at the game, plan every change, build.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -61,7 +61,7 @@ class FileOp { public string Disc, Src; public long Off, SrcOff, Len; public boo
 
 public class Plan {
     public List<Note> Notes = new List<Note>(); public GameInfo Game; public int Files, NewFiles, Mem; public long Size; public ModFiles Mod;
-    internal List<FileOp> Ops = new List<FileOp>(); internal byte[] NewDol; public bool Stub; public uint StubAt; public string GamePath;
+    internal List<FileOp> Ops = new List<FileOp>(); internal byte[] NewDol; public bool Stub; public uint StubAt, DetourAt; public string GamePath;
     public bool HasWarn { get { return Notes.Any(n => n.Level != Level.Info); } }
 }
 
@@ -221,7 +221,7 @@ public class Baker : IDisposable {
             if (ModXml.Bool(At(e, "ocarina"), false)) pr.Ocarina(at, v); else if (ModXml.Bool(At(e, "search"), false)) pr.Search(o, v, (uint)Math.Max(1, ModXml.Num(At(e, "align"), 1))); else pr.Memory(at, v, o);
         }
         p.Mem = pr.Done;
-        if (p.Mem > 0 || dolOps.Count > 0) { p.NewDol = pr.Build(j.ForceStub, j.StubInBss); p.Stub = pr.UsesStub; p.StubAt = pr.StubAt; }
+        if (p.Mem > 0 || dolOps.Count > 0) { p.NewDol = pr.Build(j.ForceStub, j.StubInBss); p.Stub = pr.UsesStub; p.StubAt = pr.StubAt; p.DetourAt = pr.DetourAt; }
         if (p.Files == 0 && p.NewDol == null) throw new UserError(L.T("Mit dieser Auswahl ändert der Patch nichts am Spiel.", "With this choice the patch does not change anything in the game.") + "\n" + string.Join("\n", p.Notes.Select(n => "- " + n.Text)));
         p.Size = disc.Total + dol.Length;
         if (p.Size > 4600000000L && new FileInfo(p.GamePath).Length < 4800000000L) p.Notes.Add(new Note(Level.Info, L.T("Das Spiel wird größer als eine normale Wii-Disc. Vom USB-Laufwerk ist das meist kein Problem.", "The game gets larger than a normal Wii disc. From a USB drive this is usually no problem.")));
@@ -250,6 +250,8 @@ public class Baker : IDisposable {
             if (it == null && create) {
                 // names that Windows cannot hold, and ways out of the folder, are refused
                 if (parts.Any(x => x.Trim('.', ' ') == "" || x.EndsWith(".") || x.EndsWith(" ") || x.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)) { p.Notes.Add(new Note(Level.Warn, L.T("Unzulässiger Dateiname im Patch: ", "File name in the patch is not allowed: ") + to)); return true; }
+                // wit leaves such files out when it writes the game
+                if (parts.Any(x => x.StartsWith("."))) { p.Notes.Add(new Note(Level.Info, L.T("Eine Datei, deren Name mit einem Punkt beginnt, entfällt: ", "A file whose name begins with a dot is left out: ") + to)); return true; }
                 it = disc.Create(to); fresh = it != null;
             }
         } else if (to.Equals("main.dol", StringComparison.OrdinalIgnoreCase)) { dolOps.Add(op); return true; }
